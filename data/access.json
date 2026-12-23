@@ -1,0 +1,14 @@
+{
+ "format": 1,
+ "iterations": 600000,
+ "viewer": {
+  "salt": "riuBSVmbRRQFWLy/6gp7HA==",
+  "iv": "7Le847v22syOQ4x9",
+  "key": "3JMvAILfr1lMYlMS+g4bu5/aYKYGSdOTrvWZoE/gV8/N3kJgsOVwFGTN5dUHU3Um"
+ },
+ "admin": {
+  "salt": "RzQ2PYjMZ87oxA+ulM+Seg==",
+  "iv": "0LYPePSBO7QvuROE",
+  "key": "3mbQ4LZiQRnmNG8yxTD7Hvb/1+fq73byZAZhI44iMVHVNABfZCDlz0K78mCaaAk8"
+ }
+}
