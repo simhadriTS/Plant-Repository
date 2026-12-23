@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer">
+<title>Simhadri Station Compendium</title>
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.svg"><link rel="apple-touch-icon" href="icon-180.png"><link rel="stylesheet" href="vendor/fonts/fonts.css">
+<style>
+*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:20px;background:linear-gradient(120deg,#0B1F4D,#123B7A 60%,#0E7C86);font:16px/1.5 "IBM Plex Sans",system-ui,sans-serif;color:#16233D}
+form{background:#fff;border-radius:14px;padding:28px;width:min(400px,100%)}
+h1{font:700 26px/1.15 "IBM Plex Sans Condensed",system-ui,sans-serif;margin:0 0 4px}p{margin:0 0 18px;color:#5B6782}
+label{display:block;font-weight:600;font-size:14px}input[type=password]{width:100%;font:inherit;padding:11px 12px;margin:6px 0 14px;border:1px solid #A9B4C9;border-radius:9px}
+.k{display:flex;gap:8px;align-items:center;font-weight:400;margin-bottom:16px}button{width:100%;font:600 16px inherit;font-family:inherit;padding:12px;border:0;border-radius:9px;background:#1F3864;color:#fff;cursor:pointer}
+button:disabled{opacity:.6}:focus-visible{outline:3px solid #C79A3B;outline-offset:2px}#err{color:#B4372A;margin:12px 0 0;min-height:1.5em}
+</style></head><body>
+<form id="f"><h1>Simhadri Station Compendium</h1><p>NTPC Simhadri STPS, 2025 MW</p>
+<input type="text" name="username" value="compendium" autocomplete="username" hidden>
+<label for="pw">Access password</label><input id="pw" type="password" autocomplete="current-password" required autofocus>
+<label class="k"><input type="checkbox" id="keep"> Keep me signed in on this device</label>
+<button id="go">Open compendium</button><div id="err" role="alert"></div></form>
+<script>
+"use strict";
+const $ = s => document.querySelector(s), say = t => { $("#err").textContent = t || ""; };
+const idb = () => new Promise((ok, no) => { const r = indexedDB.open("ssc", 1); r.onupgradeneeded = () => { r.result.createObjectStore("kv"); r.result.createObjectStore("blobs"); }; r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+const kv = async (m, ...a) => { const d = await idb(); try { return await new Promise((ok, no) => { const t = d.transaction("kv", m === "get" ? "readonly" : "readwrite"), q = t.objectStore("kv")[m](...a); t.oncomplete = () => ok(q.result); t.onerror = () => no(t.error); }); } finally { d.close(); } };
+const un64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+async function unlock(pw) {
+  const r = await fetch("data/access.json", { cache: "no-cache" }); if (!r.ok) throw Error("data/access.json is missing from this site. Upload the whole package.");
+  const a = await r.json(), base = await crypto.subtle.importKey("raw", new TextEncoder().encode(pw.normalize("NFKC")), "PBKDF2", false, ["deriveKey"]);
+  for (const role of ["viewer", "admin"]) {
+    const w = a[role]; if (!w) continue;
+    const kek = await crypto.subtle.deriveKey({ name: "PBKDF2", hash: "SHA-256", salt: un64(w.salt), iterations: a.iterations }, base, { name: "AES-GCM", length: 256 }, false, ["decrypt"]);
+    try { const raw = await crypto.subtle.decrypt({ name: "AES-GCM", iv: un64(w.iv) }, kek, un64(w.key));
+      return { role, key: await crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["encrypt", "decrypt"]) }; } catch (e) {}
+  }
+  return null;
+}
+const reg = "serviceWorker" in navigator && window.isSecureContext ? navigator.serviceWorker.register("sw.js") : null;
+const enter = async () => { await reg; await navigator.serviceWorker.ready; location.replace("app/"); };
+(async () => {
+  if (!reg) { say("This site needs HTTPS and a current browser. Private windows in some browsers don't work."); $("#go").disabled = true; return; }
+  reg.catch(e => say("The offline helper couldn't start: " + e.message));
+  const why = new URLSearchParams(location.search).get("locked"), s = await kv("get", "session").catch(() => null);
+  if (why === "2") { await kv("delete", "session"); say("The site was rebuilt with a new key. Sign in again."); }
+  else if (s && (!s.exp || s.exp > Date.now())) enter();
+})();
+$("#f").onsubmit = async e => {
+  e.preventDefault(); say(""); $("#go").disabled = true; $("#go").textContent = "Opening…";
+  try { const s = await unlock($("#pw").value); if (!s) throw Error("That password isn't right.");
+    await kv("put", { ...s, exp: $("#keep").checked ? 0 : Date.now() + 12 * 3600e3 }, "session"); await enter(); }
+  catch (x) { say(x.message); $("#go").disabled = false; $("#go").textContent = "Open compendium"; }
+};
+</script></body></html>
