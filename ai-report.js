@@ -2,6 +2,9 @@
    1. On every search: a one-page report compiled on the device from the station's own data.
    2. On request: Claude writes the report from that same extract (needs an API key or relay).
    Every figure in an AI report is checked against the extract; those not found are marked. */
+/* Simplified layout: loaded from compendium-layout.js beside this file; the app works without it. */
+(function () { const s = document.createElement("script"); s.src = new URL("../compendium-layout.js", location.href).href; document.head.append(s); })();
+
 (function () {
   "use strict";
   const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
