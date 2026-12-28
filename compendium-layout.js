@@ -4,7 +4,7 @@
    To go back to the old layout, delete this file. */
 (function () {
   "use strict";
-  if (window.SSC_LAYOUT) return; window.SSC_LAYOUT = "1.2";
+  if (window.SSC_LAYOUT) return; window.SSC_LAYOUT = "1.3";
   const $ = (s, r) => (r || document).querySelector(s), $$ = (s, r) => [...(r || document).querySelectorAll(s)];
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
   const txt = e => e ? e.textContent.trim().replace(/\s+/g, " ") : "";
@@ -286,8 +286,16 @@
     let p = cards[0]; if (p.previousElementSibling && p.previousElementSibling.matches(".grp")) p = p.previousElementSibling; p.before(bar);
   }
 
+  /* Daily report tabs: "Station report" is shown as "SCE Report", last in the row */
+  function dailyTabs(out) {
+    const b = $('.dtabs [data-dtab="dsr"]', out); if (!b) return;
+    const t = [...b.childNodes].find(n => n.nodeType === 3 && n.nodeValue.trim()); if (t && t.nodeValue !== "SCE Report") t.nodeValue = "SCE Report";
+    if (b.nextElementSibling) b.parentElement.append(b);
+  }
+
   function arrange(force) {
     const out = $("#out"); if (!out) return;
+    try { dailyTabs(out); } catch (e) { console.warn("layout: daily tabs", e); }
     if (force) { $$(".lay-key,.lay-reg", out).forEach(e => e.remove()); $$(".lay-hide", out).forEach(e => e.classList.remove("lay-hide")); }
     try { sync(); } catch (e) { console.warn("layout: sync", e); }
     if ($(":scope > .lay-key, :scope > .lay-reg, :scope > .lay-all", out)) return;
