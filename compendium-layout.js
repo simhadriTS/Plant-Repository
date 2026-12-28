@@ -344,3 +344,5 @@
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start); else start();
 })();
+/* Monthly finance add-on (finance-report.js, in the same folder as this file) */
+(function () { "use strict"; const me = document.currentScript, s = document.createElement("script"); s.src = new URL("finance-report.js", me ? me.src : new URL("../", location.href)).href; s.onerror = () => console.warn("finance-report.js is missing"); document.head.append(s); })();
