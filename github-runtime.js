@@ -23,7 +23,7 @@
   const packJSON = async o => seal(await pipe(new TextEncoder().encode(JSON.stringify(o)), new CompressionStream("gzip")), "application/gzip");
   const openJSON = async b => JSON.parse(new TextDecoder().decode(await pipe(await unseal(b), new DecompressionStream("gzip"))));
 
-  /* secrets (GitHub token, AI key): this tab only, or sealed on this device if the user asks */
+  /* secrets (GitHub token, AI key): sealed on this device, or this tab only */
   window.SSC_SECRET = {
     async get(n) { const t = sessionStorage.getItem("ssc-" + n); if (t) return t; const b = await st("kv", "get", "secret-" + n); if (!b) return ""; try { return new TextDecoder().decode(await unseal(b)); } catch (e) { return ""; } },
     async set(n, v, keep) { sessionStorage.removeItem("ssc-" + n); await st("kv", "delete", "secret-" + n); if (!v) return; if (keep) await st("kv", "put", await seal(new TextEncoder().encode(v), ""), "secret-" + n); else sessionStorage.setItem("ssc-" + n, v); }
@@ -125,14 +125,24 @@
     const sh = $("#sheet"), p = $("#panel"), c = cfg(); if (!sh || !p) return;
     p.innerHTML = `<h2 id="sheetTitle">Publish to GitHub</h2><p>${pending()} unpublished change(s) on this device will be merged into the live data.</p><div class="fgrid">
       <label class="f">Repository (owner/name)<input id="ghRepo" value="${esc(c.repo)}"></label><label class="f">Branch<input id="ghBr" value="${esc(c.branch)}"></label>
-      <label class="f full">Fine-grained token (this repository only, Contents: Read and write)<input id="ghTok" type="password" autocomplete="off"></label>
-      <label class="full"><input type="checkbox" id="ghKeep"> Remember the token on this device (stored encrypted)</label>
+      <div class="full" id="ghSaved" hidden>Using the GitHub token saved on this device. <button class="btn sm" type="button" id="ghChg">Change token</button> <button class="btn sm" type="button" id="ghFgt">Forget token</button></div>
+      <label class="f full" id="ghTokF">Fine-grained token (this repository only, Contents: Read and write)<input id="ghTok" type="password" autocomplete="off"></label>
+      <label class="full" id="ghKeepF"><input type="checkbox" id="ghKeep" checked> Remember the token on this device (stored encrypted). Untick on a shared computer.</label>
       <div class="err full" id="ghErr" role="status"></div><div class="row full"><button class="btn" type="button" id="ghX">Cancel</button><button class="btn primary" type="button" id="ghGo">Publish</button></div></div>`;
     sh.hidden = false; const close = () => { sh.hidden = true; p.innerHTML = ""; }; $("#ghX").onclick = close; sh.onclick = e => { if (e.target === sh) close(); };
-    SSC_SECRET.get("gh").then(t => { if (t && $("#ghTok")) $("#ghTok").value = t; });
-    $("#ghGo").onclick = async () => { const go = $("#ghGo"), say = t => { const e = $("#ghErr"); if (e) e.textContent = t; }; go.disabled = true;
-      try { localStorage.setItem("ssc-gh", JSON.stringify({ repo: $("#ghRepo").value.trim(), branch: $("#ghBr").value.trim() || "main" })); const t = $("#ghTok").value.trim(); if (!t) throw Error("Enter the GitHub token."); await SSC_SECRET.set("gh", t, $("#ghKeep").checked); await publish(t, say); close(); toastL("Published. The live site updates in a few minutes."); }
-      catch (x) { say(x.message); go.disabled = false; } };
+    /* a saved token is used silently; the box shows only when there is none, or it is being changed or was refused */
+    let saved = "", busy = false; const ask = on => { if (!$("#ghTokF")) return; $("#ghTokF").hidden = $("#ghKeepF").hidden = !on; $("#ghTokF").style.display = $("#ghKeepF").style.display = on ? "" : "none"; $("#ghSaved").hidden = on; if (on) $("#ghTok").focus(); };
+    const found = SSC_SECRET.get("gh").catch(() => "").then(t => { saved = t; ask(!t); });
+    $("#ghChg").onclick = () => { if (busy) return; saved = ""; ask(true); };
+    $("#ghFgt").onclick = async () => { if (busy) return; await SSC_SECRET.set("gh", ""); saved = ""; ask(true); };
+    $("#ghGo").onclick = async () => { const go = $("#ghGo"), say = t => { const e = $("#ghErr"); if (e) e.textContent = t; }; if (busy) return; busy = go.disabled = true;
+      try { await found; localStorage.setItem("ssc-gh", JSON.stringify({ repo: $("#ghRepo").value.trim(), branch: $("#ghBr").value.trim() || "main" }));
+        const t = saved || $("#ghTok").value.trim(), keep = $("#ghKeep").checked; if (!t) throw Error("Enter the GitHub token.");
+        await publish(t, say);
+        /* remembered only once GitHub has accepted it; a storage problem must not look like a failed publish */
+        try { await SSC_SECRET.set("gh", t, keep); if (keep && navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {}); } catch (e) { console.warn("Token not saved", e); }
+        close(); toastL("Published. The live site updates in a few minutes."); }
+      catch (x) { if (x.status === 401) { await SSC_SECRET.set("gh", "").catch(() => {}); saved = ""; ask(true); say("GitHub didn't accept the token. It may have expired. Enter a new one."); } else say(x.message); go.disabled = false; busy = false; } };
   }
   const signOut = async () => { if (role === "admin" && pending() && !confirm("Unpublished changes stay on this device, sealed, until you sign in again. Sign out?")) return; await st("kv", "delete", "session"); sessionStorage.clear(); location.replace(ROOT.href); };
   window.LOCAL = {
