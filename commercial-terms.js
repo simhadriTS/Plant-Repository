@@ -314,7 +314,7 @@
     if (L && L.avg) { const i = kr.findIndex(r => /^Average ECR/.test(r[0])), r = ["Average ECR, \u20b9/kWh", ...L.avg.map(v => fmt(v, 3)), L.period]; if (i < 0) kr.push(r); else kr[i] = r; }
     if (kr.length) { any = true; sec(box, "Commercial position"); box.append(table(["Parameter", "Stage-I", "Stage-II", "Station", "Period"], kr, { num: [1, 2, 3] })); }
     const af = s && (s.datasets || []).filter(d => /^ort_\d{4}_\d\d_/.test(d.id) && d.rows.some(r => /^Total AFC recovered/i.test(r[0]))).sort((a, b) => a.id < b.id ? 1 : -1)[0];
-    if (af) { any = true; const r = af.rows.filter(x => /AFC/i.test(x[0])); sec(box, "Fixed cost recovery, \u20b9 crore"); box.append(table(af.cols, r.map(x => [x[0], ...x.slice(1).map(v => isN(v) ? fmt(v) : String(v ?? ""))]), { num: af.cols.map((_, i) => i).slice(1) })); }
+    if (af) { any = true; const r = af.rows.filter(x => /AFC/i.test(x[0])); sec(box, "Fixed cost recovery, \u20b9 crore"); box.append(table(af.cols, r.map(x => [/^AFC contribution/i.test(x[0]) ? "Fixed cost margin (AFC recovered \u2212 fixed expenditure)" : x[0], ...x.slice(1).map(v => isN(v) ? fmt(v) : String(v ?? ""))]), { num: af.cols.map((_, i) => i).slice(1) })); }
     const er = (E ? E.rows : []).map(r => r.slice()); if (L) L.months.forEach(m => { const i = er.findIndex(r => r[0] === m[0]); if (i < 0) er.push(m); else er[i] = m; });
     const ec = E ? E.cols : ["Month", "Stage-I (\u20b9/kWh)", "Stage-II (\u20b9/kWh)"];
     if (er.length) { any = true; sec(box, "Energy charge rate, last 12 months"); box.append(table(ec, er.slice(-12).reverse().map(r => [r[0], ...r.slice(1).map(v => fmt(v, 3))]), { num: ec.map((_, i) => i).slice(1), cls: "cm-s" }));
