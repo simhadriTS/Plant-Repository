@@ -206,22 +206,22 @@
     ]));
   }
   function dsm(box) {
-    sec(box, "Charges for deviation: coal station (general seller)", "RR is the station\u2019s own ECR. The volume limit is 10% of schedule or 100 MW, whichever is less: 10% applies while a stage is scheduled below 1,000 MW, and 100 MW from there up.");
+    sec(box, "Charges for deviation: coal station (general seller)", "ECR is the station\u2019s own Energy Charge Rate, called the Reference Charge Rate (RR) in the DSM Regulations. The volume limit is 10% of schedule or 100 MW, whichever is less: 10% applies while a stage is scheduled below 1,000 MW, and 100 MW from there up.");
     box.append(table(["Frequency, Hz", "Over-injection (station receives)", "Under-injection (station pays)"], [
-      ["50.10 and above", "Station pays 10% of RR", "85% of RR"], ["Above 50.05, below 50.10", "Nil", "85% of RR"],
-      ["Above 50.03, up to 50.05", "Falls by 25% of RR per 0.01 Hz, to 50% at 50.05", "Falls by 7.5% of RR per 0.01 Hz, to 85% at 50.05"],
-      ["49.97 to 50.03", "100% of RR", "100% of RR"],
-      ["49.90, up to below 49.97", "Rises by 2.15% of RR per 0.01 Hz, to 115% at 49.90", "Rises by 7.15% of RR per 0.01 Hz, to 150% at 49.90"],
-      ["Below 49.90", "115% of RR", "150% of RR"]], { cls: "cm-3", on: r => /^49\.97/.test(r[0]) }));
+      ["50.10 and above", "Station pays 10% of ECR", "85% of ECR"], ["Above 50.05, below 50.10", "Nil", "85% of ECR"],
+      ["Above 50.03, up to 50.05", "Falls by 25% of ECR per 0.01 Hz, to 50% at 50.05", "Falls by 7.5% of ECR per 0.01 Hz, to 85% at 50.05"],
+      ["49.97 to 50.03", "100% of ECR", "100% of ECR"],
+      ["49.90, up to below 49.97", "Rises by 2.15% of ECR per 0.01 Hz, to 115% at 49.90", "Rises by 7.15% of ECR per 0.01 Hz, to 150% at 49.90"],
+      ["Below 49.90", "115% of ECR", "150% of ECR"]], { cls: "cm-3", on: r => /^49\.97/.test(r[0]) }));
     box.append(el("h4", "cm-h4", "Beyond the volume limit"));
     box.append(table(["Frequency, Hz", "Over-injection (station receives)", "Under-injection (station pays)"], [
-      ["50.10 and above", "Station pays 10% of RR", "100% of RR"], ["50.00, up to below 50.10", "Nil", "100% of RR"], ["49.90, up to below 50.00", "Nil", "150% of RR"], ["Below 49.90", "Nil", "200% of RR"]], { cls: "cm-3" }));
+      ["50.10 and above", "Station pays 10% of ECR", "100% of ECR"], ["50.00, up to below 50.10", "Nil", "100% of ECR"], ["49.90, up to below 50.00", "Nil", "150% of ECR"], ["Below 49.90", "Nil", "200% of ECR"]], { cls: "cm-3" }));
     sec(box, "How it is worked out");
     box.append(formula("Deviation", "DGS (MWh) = actual injection \u2212 scheduled generation", "In per cent: DGS \u00d7 100 \u00f7 scheduled generation, for each 15-minute block."),
-      formula("Normal rate (NR)", "Highest of: DAM price; RTM price; \u2153 DAM + \u2153 RTM + \u2153 ancillary service charge", "Weighted average prices of the block, in paise/kWh. General sellers under Section 62 settle on RR, not NR."));
+      formula("Normal rate (NR)", "Highest of: DAM price; RTM price; \u2153 DAM + \u2153 RTM + \u2153 ancillary service charge", "Weighted average prices of the block, in paise/kWh. General sellers under Section 62 settle on ECR, not NR."));
     box.append(table(["Special case", "Treatment"], [
-      ["Forced or partial outage", "Deviation is charged at RR for up to 8 time blocks, or until the schedule is revised, whichever is earlier"],
-      ["Start-up power drawn during shutdown", "Charged at RR"],
+      ["Forced or partial outage", "Deviation is charged at ECR for up to 8 time blocks, or until the schedule is revised, whichever is earlier"],
+      ["Start-up power drawn during shutdown", "Charged at ECR"],
       ["Payment default in the previous year", "Letter of credit for 110% of the average weekly deviation liability"],
       ["Late payment", "0.04% for each day of delay"]]));
     sec(box, "What this means for the desk");
