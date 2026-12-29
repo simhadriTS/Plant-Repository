@@ -4,7 +4,7 @@
    To go back to the old layout, delete this file. */
 (function () {
   "use strict";
-  if (window.SSC_LAYOUT) return; window.SSC_LAYOUT = "1.4";
+  if (window.SSC_LAYOUT) return; window.SSC_LAYOUT = "1.5";
   const $ = (s, r) => (r || document).querySelector(s), $$ = (s, r) => [...(r || document).querySelectorAll(s)];
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
   const txt = e => e ? e.textContent.trim().replace(/\s+/g, " ") : "";
@@ -18,6 +18,7 @@
     finance: ["O&M and finance", "O&M cost, recovery and financial results. Select a heading to open it."],
     ntpc: ["NTPC Results", "Company-level financial results as filed with the stock exchanges. Latest results open first."],
     library: ["Tech library", "Technical details, one entry per equipment. Choose a system above to narrow the list."],
+    comm: ["Commercial & grid", "Power system terms, CERC tariff norms, billing, DSM and ancillary services, with Simhadri\u2019s own figures."],
     notes: ["Notes", "Station facts and technical notes."],
     diagrams: ["Diagrams", "Schematics and station drawings."],
     upload: ["Upload", "Load a daily or monthly report. You review the values before they are saved."],
@@ -68,7 +69,7 @@
     let on = false, any = false;
     for (const k in sel) {
       const box = $(sel[k].id), s = sel[k].s; if (!box) continue;
-      const off = box.hidden || box.style.display === "none" || v === "outages" || v === "ntpc"; sel[k].l.hidden = off; if (off) continue; any = true;
+      const off = box.hidden || box.style.display === "none" || v === "outages" || v === "ntpc" || v === "comm"; sel[k].l.hidden = off; if (off) continue; any = true;
       const items = $$("[data-" + k + "]", box), sig = items.map(b => b.dataset[k]).join();
       if (s.dataset.sig !== sig) { s.dataset.sig = sig; s.replaceChildren(...items.map(b => { const o = el("option", "", b.dataset[k] === "ALL" ? (k === "scope" ? "All units" : "All systems") : txt(b)); o.value = b.dataset[k]; return o; })); }
       const cur = items.find(b => b.getAttribute("aria-pressed") === "true"); if (cur && s.value !== cur.dataset[k]) s.value = cur.dataset[k];
@@ -357,3 +358,5 @@
 (function () { "use strict"; const me = document.currentScript, s = document.createElement("script"); s.src = new URL("finance-report.js", me ? me.src : new URL("../", location.href)).href; s.onerror = () => console.warn("finance-report.js is missing"); document.head.append(s); })();
 /* NTPC company results add-on (ntpc-results.js, in the same folder as this file) */
 (function () { "use strict"; const me = document.currentScript, s = document.createElement("script"); s.src = new URL("ntpc-results.js", me ? me.src : new URL("../", location.href)).href; s.onerror = () => console.warn("ntpc-results.js is missing"); document.head.append(s); })();
+/* Commercial & grid terminology add-on (commercial-terms.js, in the same folder as this file) */
+(function () { "use strict"; const me = document.currentScript, s = document.createElement("script"); s.src = new URL("commercial-terms.js", me ? me.src : new URL("../", location.href)).href; s.onerror = () => console.warn("commercial-terms.js is missing"); document.head.append(s); })();
