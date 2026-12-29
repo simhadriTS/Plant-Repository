@@ -2,7 +2,7 @@
    Adds the "Commercial & grid" tab under Reference: terminology (RRAS, TRAS, DSM ...), CERC tariff norms and billing,
    DSM charges, ancillary services and scheduling, part-load compensation, and the station's own commercial figures.
    Regulation text and figures are in this file (REV below). Terms added or corrected by an admin are kept in their
-   own collection ("comm_terms"). Nothing is loaded from outside. To remove the add-on, delete this file. */
+   own collection ("comm_terms"). Only the ECR is read from outside, from the sheet at ECR_SHEET. To remove the add-on, delete this file. */
 (function () {
   "use strict";
   if (window.SSC_COMM) return;
@@ -262,8 +262,43 @@
 
   /* ---------- the station's own figures, read from records already in the compendium ---------- */
   const lastDsr = () => { const s = S(); return ((s && s.dsr) || []).filter(d => Array.isArray(d.grid) && d.grid.some(r => r && r[1] === "SCED")).sort((a, b) => String(a.date || a.id) < String(b.date || b.id) ? 1 : -1)[0]; };
+  /* ECR is read live from the Daily Generation Report (one tab a day, named DD.MM.YYYY). Stored figures are used if it can't be read. */
+  const ECR_SHEET = "https://docs.google.com/spreadsheets/d/1zABpRvdPqqysCeWJXE3dqBT-7PxAZ50n/gviz/tq?tqx=out:csv&headers=0&sheet=";
+  const MN = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"], p2 = n => String(n).padStart(2, "0");
+  let live = null, liveAt = 0, liveBusy = false;
+  const csv = t => t.split("\n").map(l => [...l.matchAll(/"((?:[^"]|"")*)"/g)].map(m => m[1].replace(/""/g, '"').trim()));
+  const num = v => { const x = parseFloat(String(v == null ? "" : v).replace(/,/g, "")); return isFinite(x) ? x : null; };
+  function readEcr(rows, d) {
+    const end = rows.findIndex(r => /^Previous Year/i.test(r[0] || "")), cur = end < 0 ? rows : rows.slice(0, end);
+    const pair = re => { const i = cur.findIndex(r => re.test(r[0] || "")); return i < 0 || !cur[i + 1] || cur[i + 1][0] ? null : [cur[i], cur[i + 1]]; };
+    const e = pair(/^ECR$/i), p = pair(/^PLF$/i), top = cur.find(r => /^PLF \(/i.test(r[0] || "")); if (!e || !top || num(top[7]) == null) return null;
+    const n = (d.getMonth() + 9) % 12, y0 = d.getFullYear() - (d.getMonth() < 3 ? 1 : 0), months = [], sum = [0, 0], wt = [0, 0]; let ok = true;
+    for (let k = 0; k <= n; k++) {
+      const v = [num(e[0][k + 1]), num(e[1][k + 1])]; if (!v.every(x => x > 1 && x < 10)) { if (k < n) ok = false; continue; }
+      const m = (k + 3) % 12, y = y0 + (k > 8 ? 1 : 0); months.push([MN[m] + "-" + p2(y % 100), ...v]);
+      v.forEach((x, i) => { const f = k === n ? num(top[7 + i]) : p && num(p[i][k + 1]), w = f == null ? null : f * (k === n ? d.getDate() : new Date(y, m + 1, 0).getDate()); if (w == null) ok = false; else { sum[i] += x * w; wt[i] += w; } });
+    }
+    if (!months.length) return null;
+    const part = months[months.length - 1][0] === MN[d.getMonth()] + "-" + p2(d.getFullYear() % 100);
+    return { id: "d" + d.getFullYear() + p2(d.getMonth() + 1) + p2(d.getDate()), on: p2(d.getDate()) + "-" + MN[d.getMonth()] + "-" + d.getFullYear(), months,
+      part: part && new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1).getDate() !== 1 ? months[months.length - 1][0] : "",
+      avg: ok && wt[0] && wt[1] ? [sum[0] / wt[0], sum[1] / wt[1], (sum[0] + sum[1]) / (wt[0] + wt[1])] : null,
+      period: "FY " + y0 + "-" + p2((y0 + 1) % 100) + " YTD (Apr\u2013" + (part ? d.getDate() + " " + MN[d.getMonth()] : months[months.length - 1][0].slice(0, 3)) + ")" };
+  }
+  async function loadEcr() {
+    if (liveBusy || Date.now() - liveAt < 18e5) return; liveBusy = true;
+    const c = new AbortController(), stop = setTimeout(() => c.abort(), 15000), t = new Date();
+    try {
+      for (let i = 0; i < 15; i++) {
+        const d = new Date(t.getFullYear(), t.getMonth(), t.getDate() - i), r = await fetch(ECR_SHEET + p2(d.getDate()) + "." + p2(d.getMonth() + 1) + "." + d.getFullYear(), { credentials: "omit", signal: c.signal });
+        if (!r.ok) break; const x = readEcr(csv(await r.text()), d); if (x) { live = x; break; }
+      }
+    } catch (e) { console.warn("commercial: ECR sheet", e); }
+    clearTimeout(stop); liveAt = Date.now(); liveBusy = false; if (isView() && tab === "stn") draw();
+  }
   function station(box) {
-    const s = S(), D = lastDsr(); let any = false;
+    loadEcr();
+    const s = S(), D = lastDsr(), L = live && (!D || live.id >= String(D.id)) ? live : null; let any = false;
     if (D) {
       const i = D.grid.findIndex(r => r && /^commercials$/i.test(String(r[0] || "").trim())), rows = i < 0 ? [] : D.grid.slice(i, i + 5).filter(r => /^(AGC|TRAS|SCED|DSM|Total)/i.test(r[1] || ""));
       const M = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"], m = String(D.id).match(/(\d{4})(\d\d)(\d\d)/), on = m ? `${m[3]}-${M[+m[2] - 1]}-${m[1]}` : (D.label || "");
@@ -276,12 +311,16 @@
     const ds = id => s && (s.datasets || []).find(d => d.id === id), E = ds("ecr_month");
     const K = (s && (s.datasets || []).find(d => d.id === "keyparams") || { rows: [] }).rows, row = re => K.find(r => re.test(r[0]) && (isN(r[6]) || isN(r[10])));
     const kr = [["Declared capacity, %", /^Declared capacity$/i, 2], ["Backing down, %", /^Backing down$/i, 2], ["Average ECR, \u20b9/kWh", /^Average ECR$/i, 3]].map(([n, re, d]) => { const r = row(re); return r ? [n, fmt(r[6], d), fmt(r[9], d), fmt(r[10], d), r[3]] : null; }).filter(Boolean);
+    if (L && L.avg) { const i = kr.findIndex(r => /^Average ECR/.test(r[0])), r = ["Average ECR, \u20b9/kWh", ...L.avg.map(v => fmt(v, 3)), L.period]; if (i < 0) kr.push(r); else kr[i] = r; }
     if (kr.length) { any = true; sec(box, "Commercial position"); box.append(table(["Parameter", "Stage-I", "Stage-II", "Station", "Period"], kr, { num: [1, 2, 3] })); }
     const af = s && (s.datasets || []).filter(d => /^ort_\d{4}_\d\d_/.test(d.id) && d.rows.some(r => /^Total AFC recovered/i.test(r[0]))).sort((a, b) => a.id < b.id ? 1 : -1)[0];
     if (af) { any = true; const r = af.rows.filter(x => /AFC/i.test(x[0])); sec(box, "Fixed cost recovery, \u20b9 crore"); box.append(table(af.cols, r.map(x => [x[0], ...x.slice(1).map(v => isN(v) ? fmt(v) : String(v ?? ""))]), { num: af.cols.map((_, i) => i).slice(1) })); }
-    if (E && E.rows.length) { any = true; sec(box, "Energy charge rate, last 12 months"); box.append(table(E.cols, E.rows.slice(-12).reverse().map(r => [r[0], ...r.slice(1).map(v => fmt(v, 3))]), { num: E.cols.map((_, i) => i).slice(1), cls: "cm-s" })); }
+    const er = (E ? E.rows : []).map(r => r.slice()); if (L) L.months.forEach(m => { const i = er.findIndex(r => r[0] === m[0]); if (i < 0) er.push(m); else er[i] = m; });
+    const ec = E ? E.cols : ["Month", "Stage-I (\u20b9/kWh)", "Stage-II (\u20b9/kWh)"];
+    if (er.length) { any = true; sec(box, "Energy charge rate, last 12 months"); box.append(table(ec, er.slice(-12).reverse().map(r => [r[0], ...r.slice(1).map(v => fmt(v, 3))]), { num: ec.map((_, i) => i).slice(1), cls: "cm-s" }));
+      box.append(el("p", "cm-src", L ? "ECR as per Daily Generation Report of " + L.on + ", read live." + (L.part ? " " + L.part + " is not yet a full month." : "") + (L.avg ? " The FY average is weighted by generation." : "") : liveBusy ? "Checking the Daily Generation Report for the latest ECR. Stored figures are shown until then." : "Stored ECR figures are shown. No later figure could be read from the Daily Generation Report.")); }
     if (!any) box.append(el("p", "lay-sub", "No commercial figures are loaded yet. They appear here from the Daily Station Report and the finance presentation."));
-    else box.append(el("p", "cm-src", "Filled from records already in the compendium. It updates when a new Daily Station Report or finance presentation is uploaded."));
+    else box.append(el("p", "cm-src", "Declared capacity and backing down update with the EEMG report, earnings with the Daily Station Report, fixed cost recovery with the finance presentation, and ECR from the Daily Generation Report sheet."));
   }
 
   /* ---------- terminology ---------- */
