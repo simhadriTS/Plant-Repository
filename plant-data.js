@@ -1,16 +1,17 @@
 /* Simhadri Station Compendium - plant data add-on.
    1. "Ash & gypsum" tab: tie-ups, prices, validity, avenues, yearly utilisation, dyke, AsTram.
    2. "Plant data" tab: capacity, COD and FGD ODe dates, allocation, land, consents, projects.
-   3. Search results are laid out as tables.
+   3. "Safety" tab, just under Key data, and a safety card on the Key data page.
+   4. Search results are laid out as tables.
    No station figure is held in this file. The tables are ordinary records of the compendium (groups
-   "Ash & gypsum" and "Plant data"), loaded by an admin from a data file and kept in the encrypted store. */
+   "Ash & gypsum", "Plant data" and "Safety"), loaded by an admin from a data file and kept in the encrypted store. */
 (function () {
   "use strict";
-  if (window.SSC_PLANT) return; window.SSC_PLANT = "1.0";
+  if (window.SSC_PLANT) return; window.SSC_PLANT = "1.1";
   const $ = (s, r) => (r || document).querySelector(s), $$ = (s, r) => [...(r || document).querySelectorAll(s)];
   const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
   const S = () => { try { return state; } catch (e) { return null; } };
-  const GROUP = { ash: "Ash & gypsum", plant: "Plant data" }, viewOf = d => d && Object.keys(GROUP).find(k => GROUP[k] === d.group);
+  const GROUP = { ash: "Ash & gypsum", plant: "Plant data", saf: "Safety" }, viewOf = d => d && Object.keys(GROUP).find(k => GROUP[k] === d.group);
   const sets = v => ((S() || {}).datasets || []).filter(d => d.group === GROUP[v]).sort((a, b) => (a.ord || 0) - (b.ord || 0));
   const ds = id => ((S() || {}).datasets || []).find(d => d.id === id);
   const isView = () => { const s = S(); return !!s && !!GROUP[s.view] && !String(s.q || "").trim(); };
@@ -50,6 +51,19 @@
     const s = el("section", "pd-s"); s.append(el("h3", "lay-h", "Latest daily figures"), table({ cols: ["Parameter", "Value", "Unit", "As of"], rows }, rows.map(r => [r[0], show(r[1]), r[2], r[3]])), el("p", "pd-src", "Source: parameter register, updated with each EMG Exception Report.")); box.append(s);
   }
 
+  /* ---------- safety: counts come from the register, which safety uploads keep up to date ---------- */
+  const par = (...ids) => { const P = (S() || {}).params || []; for (const i of ids) { const p = P.find(x => x.id === i && x.actual !== "" && x.actual != null); if (p) return p; } return null; };
+  function facts() {
+    return [["Fatal", ["p166"], 0], ["Reportable", ["p165"], 0], ["Non-reportable", ["sf_nonrep"], 0], ["Fire incidents", ["fx_saf_fire"], 0], ["First-aid cases", ["fx_saf_firstaid"], null], ["AERCS complied", ["sf_aercs"], "of"], ["SEM score", ["sf_sem"], null]].map(([n, id, lim]) => { const p = par(...id); if (!p) return null; const v = Number(p.actual), full = lim === "of" && p.norm !== "" ? Number(p.norm) : null;
+      return { n, v: show(isFinite(v) ? v : p.actual) + (full !== null ? " / " + show(full) : "") + (p.unit === "%" ? "%" : ""), c: full !== null ? (v >= full ? "ok" : "bad") : lim === 0 ? (v > 0 ? "bad" : "ok") : "", on: p.asof || "" }; }).filter(Boolean);
+  }
+  function safCards(box) { const F = facts(); if (!F.length) return; const g = el("div", "pd-cards sf"); F.forEach(f => { const a = el("div", "pd-card"); a.append(el("b", "k", f.n), el("strong", f.c, f.v), el("span", "", f.on ? "Up to " + f.on : "")); g.append(a); }); box.append(g); }
+  function safTile() {
+    const s = S(), ts = s && s.view === "params" && $("#out > .lay-key .lay-tiles"); if (!ts || $(".saf-key", ts)) return; const F = facts(); if (F.length < 3) return;
+    const t = el("button", "lay-tile saf-key"); t.type = "button"; t.title = "Open Safety"; t.append(el("span", "k", "Safety, FY 2026-27")); const r = el("span", "sf-row"); F.forEach(f => { const c = el("span", "sf-i"); c.append(el("b", f.c, f.v), el("span", "", f.n)); r.append(c); }); t.append(r); t.onclick = () => go("saf");
+    const co = $(".lay-coal", ts); co ? co.before(t) : ts.append(t);
+  }
+
   /* ---------- data file ---------- */
   const OK = ["datasets", "notes", "params"];
   function readPack(t) {
@@ -83,8 +97,8 @@
     if (s.got && !s.got.datasets) box.append(el("p", "lay-sub", "Loading\u2026"));
     else if (!L.length) { if (v === "ash") live(box); loader(box, true); }
     else {
-      if (msg || pack) loader(box, false); if (v === "ash") cards(box);
-      const i = el("input", "pd-find"), host = el("div", "pd"); i.type = "search"; i.placeholder = v === "ash" ? "Filter these tables, such as gypsum" : "Filter these tables, such as Unit-3 or land"; i.setAttribute("aria-label", "Filter these tables"); i.value = find;
+      if (msg || pack) loader(box, false); if (v === "ash") cards(box); if (v === "saf") safCards(box);
+      const i = el("input", "pd-find"), host = el("div", "pd"); i.type = "search"; i.placeholder = v === "ash" ? "Filter these tables, such as gypsum" : v === "saf" ? "Filter these tables, such as near-miss" : "Filter these tables, such as Unit-3 or land"; i.setAttribute("aria-label", "Filter these tables"); i.value = find;
       const list = () => { host.replaceChildren(); let n = 0; L.forEach((d, k) => { const b = block(d); if (b) { host.append(b); n++; } if (v === "ash" && k === 1 && !find) live(host); }); if (!n) host.append(el("p", "lay-sub", "No row matches. Clear the filter to see all tables.")); };
       i.oninput = () => { find = i.value.trim(); list(); }; const j = el("select", "pd-find pd-jump"); j.setAttribute("aria-label", "Go to table"); [["", "Go to table"], ...L.map(d => [d.id, d.title])].forEach(([k, t]) => { const o = el("option", "", t); o.value = k; j.append(o); });
       j.onchange = () => { const k = j.value; j.value = ""; if (find) { find = i.value = ""; list(); } const t = $$(".pd-s", host).find(x => x.dataset.id === k); if (t) { const d = $(".deck"), h = d && getComputedStyle(d).position === "sticky" ? d.getBoundingClientRect().bottom : 0; scrollTo({ top: t.getBoundingClientRect().top + scrollY - h - 12 }); } };
@@ -120,19 +134,20 @@
 .pd-t.sr th[scope=row]{min-width:190px}.pd-t.sr .de{min-width:220px}.pd-t.sr .op{text-align:right;white-space:nowrap}.sr-box .pd-tw{margin-top:8px}.pd-t tr.sr-it{display:table-row}
 .pd-cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.pd-card{display:grid;gap:5px;align-content:start;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:14px;font:14px var(--f-body);color:var(--muted)}.pd-card .k{font-size:15px;color:var(--ink)}.pd-card strong{font:700 28px/1.15 var(--f-display);color:var(--ink)}.pd-card small{font:500 13px var(--f-body);color:var(--muted)}.pd-bar{height:8px;border-radius:4px;background:var(--chip);overflow:hidden}.pd-bar i{display:block;height:100%;background:var(--navy)}.pd-card .v{font-weight:600}.pd-card .v.ok{color:var(--ok)}.pd-card .v.warn{color:#8A5A00}.pd-card .v.bad{color:var(--bad)}
 .pd-load{display:grid;gap:8px;justify-items:start;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:14px}.pd-load .lay-sub{margin:0}.pd-row{display:flex;gap:8px;flex-wrap:wrap}.pd-file{position:relative;cursor:pointer}.pd-file input{position:absolute;inset:0;opacity:0;width:100%;cursor:pointer}.pd-file:focus-within,.pd-find:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
-@media(max-width:640px){.pd-cards{grid-template-columns:minmax(0,1fr)}.pd-t{font-size:13.5px}.pd-t th,.pd-t td{padding:8px 10px}.pd-t.wide:not(.sr) thead th{white-space:nowrap}.pd-t.wide:not(.sr) td{min-width:84px}.pd-t.wide:not(.sr) tr>:first-child{position:sticky;left:0;z-index:1;background:var(--surface);min-width:112px;max-width:150px;white-space:normal;border-right:1px solid var(--line)}.pd-t.wide:not(.sr) thead tr>:first-child{background:var(--chip)}.pd-t.sr thead{display:none}.pd-t.sr,.pd-t.sr tbody,.pd-t.sr tr.sr-it{display:block}.pd-t.sr tr.sr-it{padding:10px 12px;border-bottom:1px solid var(--line)}.pd-t.sr tr.sr-it:last-child{border-bottom:0}.pd-t.sr tr.sr-it>*{display:grid;grid-template-columns:72px minmax(0,1fr);gap:10px;border:0;padding:3px 0;min-width:0;text-align:left;overflow-wrap:anywhere}.pd-t.sr tr.sr-it>th{display:block;font-size:15px}.pd-t.sr td::before{content:attr(data-l);color:var(--muted);font-size:12.5px}.pd-t.sr td.de{display:block}.pd-t.sr td.de::before,.pd-t.sr td.op::before{content:none}.pd-t.sr td.op{display:block;padding-top:6px}.pd-t.sr td.nil{display:none}}
+.pd-cards.sf{grid-template-columns:repeat(auto-fit,minmax(140px,1fr))}.pd-cards.sf strong{white-space:nowrap;font-size:25px}.pd-card strong.ok,.sf-i b.ok{color:var(--ok)}.pd-card strong.bad,.sf-i b.bad{color:var(--bad)}.saf-key{grid-column:1/-1}.sf-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:10px 16px;margin-top:4px}.sf-i{display:grid;gap:2px}.sf-i b{font:700 24px/1.15 var(--f-display);color:var(--ink)}
+@media(max-width:640px){.pd-cards.sf{grid-template-columns:repeat(2,minmax(0,1fr))!important}.pd-cards{grid-template-columns:minmax(0,1fr)}.pd-t{font-size:13.5px}.pd-t th,.pd-t td{padding:8px 10px}.pd-t.wide:not(.sr) thead th{white-space:nowrap}.pd-t.wide:not(.sr) td{min-width:84px}.pd-t.wide:not(.sr) tr>:first-child{position:sticky;left:0;z-index:1;background:var(--surface);min-width:112px;max-width:150px;white-space:normal;border-right:1px solid var(--line)}.pd-t.wide:not(.sr) thead tr>:first-child{background:var(--chip)}.pd-t.sr thead{display:none}.pd-t.sr,.pd-t.sr tbody,.pd-t.sr tr.sr-it{display:block}.pd-t.sr tr.sr-it{padding:10px 12px;border-bottom:1px solid var(--line)}.pd-t.sr tr.sr-it:last-child{border-bottom:0}.pd-t.sr tr.sr-it>*{display:grid;grid-template-columns:72px minmax(0,1fr);gap:10px;border:0;padding:3px 0;min-width:0;text-align:left;overflow-wrap:anywhere}.pd-t.sr tr.sr-it>th{display:block;font-size:15px}.pd-t.sr td::before{content:attr(data-l);color:var(--muted);font-size:12.5px}.pd-t.sr td.de{display:block}.pd-t.sr td.de::before,.pd-t.sr td.op::before{content:none}.pd-t.sr td.op{display:block;padding-top:6px}.pd-t.sr td.nil{display:none}}
 @media print{.pd-load,.pd-row,.pd-find,.pd-h .btn,.pd-t.sr .op{display:none!important}.pd-tw{overflow:visible}}`;
-  const ICON = { ash: '<path d="M3 20h18M5 20l4-9h6l4 9M9 11c-2-2 1-3 0-6M14 11c-2-2 1-3 0-6"', plant: '<path d="M4 20V9l5 3V9l5 3V4h5v16zM8 16h2M13 16h2"' };
+  const ICON = { saf: '<path d="M12 3 5 6v5c0 4.5 3 8.5 7 10 4-1.5 7-5.5 7-10V6zM9 12l2 2 4-4"', ash: '<path d="M3 20h18M5 20l4-9h6l4 9M9 11c-2-2 1-3 0-6M14 11c-2-2 1-3 0-6"', plant: '<path d="M4 20V9l5 3V9l5 3V4h5v16zM8 16h2M13 16h2"' };
   function start() {
     const out = $("#out"), after = $('.seg [data-view="library"]'); if (!out || !after || typeof window.render !== "function") return;
     const st = el("style"); st.id = "ssc-plant"; st.textContent = CSS; document.head.append(st);
     const mk = (v, name) => { const b = el("button"); b.type = "button"; b.dataset.view = v; b.setAttribute("aria-pressed", "false"); b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true">' + ICON[v] + ' fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"></path></svg><span></span>'; b.lastChild.textContent = name; return b; };
-    const a = mk("ash", "Ash & gypsum"), p = mk("plant", "Plant data"); ($('.seg [data-view="ntpc"]') || $('.seg [data-view="finance"]') || after).after(a); after.before(p);
+    const f = mk("saf", "Safety"), pk = $('.seg [data-view="params"]'); if (pk) pk.after(f); const a = mk("ash", "Ash & gypsum"), p = mk("plant", "Plant data"); ($('.seg [data-view="ntpc"]') || $('.seg [data-view="finance"]') || after).after(a); after.before(p);
     const prev = window.render; window.render = function () { if (isView()) { draw(); return; } return prev.apply(this, arguments); }; Object.keys(prev).forEach(k => { window.render[k] = prev[k]; });
     /* these groups have their own tabs, so Performance does not repeat them */
     const pf = window.perf; if (typeof pf === "function") window.perf = function () { const s = S(), all = s.datasets; s.datasets = all.filter(d => !viewOf(d)); try { return pf.apply(this, arguments); } finally { s.datasets = all; } };
     document.addEventListener("click", e => { const b = e.target.closest && e.target.closest("[data-pd]"); if (b) { e.preventDefault(); e.stopImmediatePropagation(); go(b.dataset.pd); } }, true);
-    new MutationObserver(() => { try { tidy(); } catch (e) { console.warn("plant data: search tables", e); } }).observe(out, { childList: true }); try { tidy(); } catch (e) { /* results stay as they are */ }
+    new MutationObserver(() => { try { tidy(); } catch (e) { console.warn("plant data: search tables", e); } }).observe(out, { childList: true }); new MutationObserver(() => setTimeout(() => { try { safTile(); } catch (e) { console.warn("plant data: safety card", e); } }, 0)).observe(out, { childList: true }); setTimeout(safTile, 0); try { tidy(); } catch (e) { /* results stay as they are */ }
     try { const v = JSON.parse(localStorage.getItem("simhadri-ui2") || "{}").view, h = location.hash.slice(1); if (GROUP[h] || GROUP[v]) $('.seg [data-view="' + (GROUP[h] ? h : v) + '"]').click(); } catch (e) { /* private mode */ }
   }
   window.SSC_PLANT_API = { readPack, tidy, go };

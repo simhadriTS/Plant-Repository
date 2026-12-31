@@ -12,6 +12,7 @@
 
   const VIEWS = {
     params: ["Key data", "Latest figures for every unit, stage and the station. Select a parameter to see earlier periods."],
+    saf: ["Safety", "Incidents, AERCS compliance, lead indicators, training, open notifications and initiatives."],
     perf: ["Performance", "Station snapshot, then detailed tables and trends. Select a heading to open it."],
     dsr: ["Daily report", "Daily station, environment, safety, EEMG and coal handling reports."],
     outages: ["Outages", "Forced, planned and other shutdowns, unit by unit."],
@@ -71,7 +72,7 @@
     let on = false, any = false;
     for (const k in sel) {
       const box = $(sel[k].id), s = sel[k].s; if (!box) continue;
-      const off = box.hidden || box.style.display === "none" || v === "outages" || v === "ntpc" || v === "comm" || v === "ash" || v === "plant"; sel[k].l.hidden = off; if (off) continue; any = true;
+      const off = box.hidden || box.style.display === "none" || v === "outages" || v === "ntpc" || v === "comm" || v === "ash" || v === "plant" || v === "saf"; sel[k].l.hidden = off; if (off) continue; any = true;
       const items = $$("[data-" + k + "]", box), sig = items.map(b => b.dataset[k]).join();
       if (s.dataset.sig !== sig) { s.dataset.sig = sig; s.replaceChildren(...items.map(b => { const o = el("option", "", b.dataset[k] === "ALL" ? (k === "scope" ? "All units" : "All systems") : txt(b)); o.value = b.dataset[k]; return o; })); }
       const cur = items.find(b => b.getAttribute("aria-pressed") === "true"); if (cur && s.value !== cur.dataset[k]) s.value = cur.dataset[k];
