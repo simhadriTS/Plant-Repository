@@ -29,7 +29,8 @@ async function unlock(pw) {
     const w = a[role]; if (!w) continue;
     const kek = await crypto.subtle.deriveKey({ name: "PBKDF2", hash: "SHA-256", salt: un64(w.salt), iterations: a.iterations }, base, { name: "AES-GCM", length: 256 }, false, ["decrypt"]);
     try { const raw = await crypto.subtle.decrypt({ name: "AES-GCM", iv: un64(w.iv) }, kek, un64(w.key));
-      return { role, raw: new Uint8Array(raw), key: await crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["encrypt", "decrypt"]) }; } catch (e) {}
+      /* plain bytes only: with a key object in the record, Safari's service worker can fail to read the whole record */
+      return { role, raw: new Uint8Array(raw) }; } catch (e) {}
   }
   return null;
 }
@@ -44,14 +45,17 @@ async function check() {
   if (r.active !== w) { w = r.active; for (let i = 0; i < 4 && a !== "ok"; i++) { a = await ask(w); if (a !== "ok") await wait(300); } }
   return a || "old";
 }
-const HELP = { "no-key": "This browser couldn't open the saved sign-in. Enter the password again.", "no-worker": "The offline helper didn't start. Close this page, open it again and sign in. Private windows may not work." };
+const HELP = { "old": "An update is still installing. Close this page fully, open it again and sign in.", "no-key": "This browser couldn't open the saved sign-in. Enter the password again.", "no-worker": "The offline helper didn't start. Close this page, open it again and sign in. Private windows may not work." };
 const tries = () => { try { const t = JSON.parse(sessionStorage.getItem("ssc-try") || "[]").filter(x => Date.now() - x < 20000); return t; } catch (e) { return []; } };
 const mark = () => { try { sessionStorage.setItem("ssc-try", JSON.stringify([...tries(), Date.now()])); } catch (e) {} };
-const enter = async () => { const a = await check(); if (a !== "ok" && a !== "old") throw Error(HELP[a]); mark(); location.replace("app/"); };
+const enter = async () => { const a = await check(); if (a === "old" && (await kv("get", "session") || {}).raw) throw Error(HELP.old); if (a !== "ok" && a !== "old") throw Error(HELP[a]); mark(); location.replace("app/"); };
 (async () => {
   if (!reg) { say("This site needs HTTPS and a current browser. Private windows in some browsers don't work."); $("#go").disabled = true; return; }
   reg.catch(e => say("The offline helper couldn't start: " + e.message));
   const why = new URLSearchParams(location.search).get("locked"), s = await kv("get", "session").catch(() => null);
+  if (why) history.replaceState(null, "", location.pathname);
+  /* sign-ins saved by the previous version are cleaned up here, so nobody has to enter the password again */
+  if (s && s.raw && s.key) { delete s.key; await kv("put", s, "session").catch(() => {}); }
   if (why === "2") { await kv("delete", "session"); say("The site was rebuilt with a new key. Sign in again."); return; }
   if (why === "3") { say(HELP["no-key"]); return; }
   if (!s || (s.exp && s.exp <= Date.now())) return;
@@ -62,7 +66,7 @@ const enter = async () => { const a = await check(); if (a !== "ok" && a !== "ol
 })();
 $("#f").onsubmit = async e => {
   e.preventDefault(); say(""); $("#go").disabled = true; $("#go").textContent = "Opening…";
-  try { const s = await unlock($("#pw").value); if (!s) throw Error("That password isn't right.");
+  try { const v = $("#pw").value; let s = await unlock(v); if (!s && v.trim() !== v) s = await unlock(v.trim()); if (!s) throw Error("That password isn't right.");
     await kv("put", { ...s, exp: $("#keep").checked ? 0 : Date.now() + 12 * 3600e3 }, "session"); await enter(); }
   catch (x) { say(x.message); $("#go").disabled = false; $("#go").textContent = "Open compendium"; }
 };

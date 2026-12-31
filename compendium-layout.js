@@ -4,7 +4,7 @@
    To go back to the old layout, delete this file. */
 (function () {
   "use strict";
-  if (window.SSC_LAYOUT) return; window.SSC_LAYOUT = "1.5";
+  if (window.SSC_LAYOUT) return; window.SSC_LAYOUT = "1.6";
   const $ = (s, r) => (r || document).querySelector(s), $$ = (s, r) => [...(r || document).querySelectorAll(s)];
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
   const txt = e => e ? e.textContent.trim().replace(/\s+/g, " ") : "";
@@ -141,10 +141,52 @@
       const a = String(k === 1 ? Math.round(v) : +(v / k).toFixed(2)); if (String(p.actual) !== a || p.asof !== per) Object.assign(p, { actual: a, asof: per, source: src });
     });
   }
+  /* ---------- Performance: unit-wise tables follow the latest Key data ----------
+     The stored tables came from one monthly report. Before each drawing they are rebuilt, in memory only, from the
+     key parameters, which every EEMG upload updates. Heat rate and GCV exist only in the monthly EEMG report, so
+     those rows carry their own period. */
+  const MN = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" "), PERF_ROWS = ["Heat rate", "Auxiliary power consumption", "Sp. oil consumption", "Sp. coal consumption", "PLF", "Declared capacity", "Availability factor", "Forced outage", "Planned outage", "Backing down", "Partial loss (equipment)", "DM make-up", "Generation", "GCV of coal"];
+  const monthEnd = (y, m) => y + "-" + String(m + 1).padStart(2, "0") + "-" + String(new Date(Date.UTC(y, m + 1, 0)).getUTCDate()).padStart(2, "0");
+  function perfPer(p) { /* -> {k: "ytd"|"mtd"|"month", end: ISO date, name} */
+    p = String(p || ""); let m = p.match(/^FY (\d{4})-\d{2} YTD \(Apr(?:\u2013|-)(?:(\d{1,2}) )?([A-Z][a-z]{2})\)$/);
+    if (m) { const i = MN.indexOf(m[3]), y = +m[1] + (i < 3 ? 1 : 0); return i < 0 ? null : { k: "ytd", fy: +m[1], end: m[2] ? y + "-" + String(i + 1).padStart(2, "0") + "-" + m[2].padStart(2, "0") : monthEnd(y, i), name: "Apr\u2013" + (m[2] ? m[2] + " " : "") + m[3] + " " + y }; }
+    m = p.match(/^([A-Z][a-z]{2})-(\d{4}) (?:\(month\)|MTD \(to (\d{1,2}) [A-Z][a-z]{2}\))$/); const i = m ? MN.indexOf(m[1]) : -1; if (i < 0) return null;
+    return m[3] ? { k: "mtd", end: m[2] + "-" + String(i + 1).padStart(2, "0") + "-" + m[3].padStart(2, "0"), name: "1\u2013" + m[3] + " " + m[1] + " " + m[2] } : { k: "month", end: monthEnd(+m[2], i), name: m[1] + "-" + m[2] };
+  }
+  function applyPerf() {
+    let st; try { st = state; } catch (e) { return; }
+    const all = st.datasets || [], kp = all.find(d => d.id === "keyparams"), Y = all.find(d => d.id === "unit2627"), M = all.find(d => d.id === "unitsep26"); if (!kp || !Array.isArray(kp.rows) || !Y || !M) return;
+    const R = []; kp.rows.forEach(r => { const p = perfPer(r[3]), v = r.slice(4, 11); if (p && v.some(isNum)) R.push({ n: r[0], u: r[1], p, v }); });
+    const newest = (n, k, max) => R.filter(x => x.n === n && k.includes(x.p.k) && (!max || x.p.end <= max)).sort((a, b) => a.p.end < b.p.end ? 1 : -1)[0];
+    const lead = k => newest("Generation", [k]) || newest("PLF", [k]), y = lead("ytd"), mt = lead("mtd"), fm = lead("month"); if (!y) return;
+    const cols = ["Parameter", "Unit", "U1", "U2", "Stage-I", "U3", "U4", "Stage-II", "Station"], src = "EEMG Daily Detailed Performance Report and EEMG Monthly Plant Performance Report, through Key data";
+    const build = (k, L) => PERF_ROWS.map(n => {
+      let x = R.find(r => r.n === n && r.p.k === k && r.p.end === L.p.end);
+      if (!x && k === "month" && n === "Declared capacity") { const E = window.EEMG && window.EEMG.E, D = E && (E.docs || []).find(d => d.date === L.p.end), v = D && D.values && D.values.dc && D.values.dc.mtd; if (v) x = { n, u: "%", p: L.p, v }; }
+      if (!x && k !== "month") x = newest(n, k === "ytd" ? ["ytd"] : ["month"], L.p.end);
+      if (!x || (k === "ytd" && x.p.fy !== L.p.fy)) return null;
+      return [n + (x.p.end !== L.p.end ? " (" + x.p.name + ")" : ""), x.u, ...x.v.map(v => isNum(v) ? v : null)];
+    }).filter(Boolean);
+    const set = (d, title, asof, rows, note) => { if (rows.length > 5) Object.assign(d, { title, asof, cols, rows, note, source: src }); };
+    const late = "Updated automatically with each EEMG upload. A row with a period in brackets comes from the last EEMG monthly report, because the daily report does not give it.";
+    set(Y, "Unit-wise performance FY " + y.p.fy + "-" + String(y.p.fy + 1).slice(2) + " YTD (" + y.p.name + ")", y.p.name, build("ytd", y), late);
+    const useM = mt && (!fm || mt.p.end.slice(0, 7) > fm.p.end.slice(0, 7)), a = useM ? mt : fm; if (a) set(M, "Unit-wise performance " + a.p.name + (useM ? " (month to date)" : " (month)"), a.p.name, build(a.p.k, a), useM ? late : "Updated automatically from the EEMG monthly report.");
+    const at = all.findIndex(d => d.id === "unit_fullmonth"); if (at >= 0) all.splice(at, 1);
+    if (useM && fm) { const rows = build("month", fm); if (rows.length > 5) all.push(Object.assign({}, M, { id: "unit_fullmonth", ord: 9.6, title: "Unit-wise performance " + fm.p.name + " (last full month)", asof: fm.p.name, cols, rows, note: "Updated automatically from the EEMG monthly report.", source: src })); }
+    /* last-three-periods table: the current-year rows */
+    const k3 = all.find(d => d.id === "kpi3"), AKA = { "Aux power consumption": "Auxiliary power consumption", "Unit shutdown (RSD)": "Reserve shutdown (grid)" };
+    if (k3 && Array.isArray(k3.rows)) k3.rows = k3.rows.map(r => { if (!/^Apr[-\u2013]/.test(String(r[2]))) return r; const x = newest(AKA[r[0]] || r[0], ["ytd"]); return x && x.p.fy === y.p.fy && [2, 5, 6].every(i => isNum(x.v[i])) ? [r[0], r[1], x.p.name, x.v[2], x.v[5], x.v[6]] : r; });
+    /* month-wise table: months the daily station report has not printed yet */
+    const f = all.find(d => d.id === "fy_month");
+    if (f && Array.isArray(f.rows) && f.cols && f.cols.length === 7) {
+      const have = new Set(f.rows.map(r => r[0])), add = {}; R.filter(x => x.p.k === "month" && /^(PLF|Heat rate)$/.test(x.n)).forEach(x => { const l = x.p.name.slice(0, 4) + x.p.name.slice(6); if (!have.has(l)) { const o = add[l] = add[l] || { end: x.p.end, r: [l, null, null, null, null, null, null] }; const c = x.n === "PLF" ? 1 : 3; o.r[c] = x.v[2]; o.r[c + 1] = x.v[5]; } });
+      const n = Object.values(add).filter(o => o.r.slice(1, 5).every(isNum)).sort((p, q) => p.end < q.end ? -1 : 1); if (n.length) f.rows = f.rows.concat(n.map(o => o.r));
+    }
+  }
   function feedCoal() {
     if (typeof window.render !== "function" || window.render.coal) return;
     const prev = window.render;
-    window.render = function () { try { applyCoal(); } catch (e) { console.warn("layout: coal rows", e); } return prev.apply(this, arguments); };
+    window.render = function () { try { applyCoal(); } catch (e) { console.warn("layout: coal rows", e); } try { applyPerf(); } catch (e) { console.warn("layout: performance tables", e); } return prev.apply(this, arguments); };
     window.render.coal = true;
     let n = 0; const wait = () => { const E = window.EEMG && window.EEMG.E; if (E && E.got) { if (active() !== "dsr" && active() !== "upload" && active() !== "admin") window.render(); } else if (++n < 120) setTimeout(wait, 500); }; wait();
   }
