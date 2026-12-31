@@ -42,7 +42,9 @@
   const ready = (async () => {
     const s = await st("kv", "get", "session");
     if (!s || (s.exp && s.exp < Date.now())) { location.replace(ROOT.href + "?locked=1"); return new Promise(() => {}); }
-    key = s.key; role = s.role;
+    /* raw key bytes come first: Safari can fail to hand back a stored key object */
+    key = s.raw ? await crypto.subtle.importKey("raw", s.raw, "AES-GCM", false, ["encrypt", "decrypt"]) : s.key; role = s.role;
+    if (!key) { location.replace(ROOT.href + "?locked=3"); return new Promise(() => {}); }
     try { const r = await fetch(new URL("data/compendium.enc", ROOT), { cache: "no-cache" }); if (!r.ok) throw Error("data/compendium.enc not found (" + r.status + ")"); base = await openJSON(await r.arrayBuffer()); }
     catch (e) { bootErr = e; console.error(e); }
     over = await loadOver();

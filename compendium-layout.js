@@ -18,6 +18,8 @@
     finance: ["O&M and finance", "O&M cost, recovery and financial results. Select a heading to open it."],
     ntpc: ["NTPC Results", "Company-level financial results as filed with the stock exchanges. Latest results open first."],
     library: ["Tech library", "Technical details, one entry per equipment. Choose a system above to narrow the list."],
+    ash: ["Ash & gypsum", "Tie-ups, prices and validity, utilisation, ash dyke and AsTram automation."],
+    plant: ["Plant data", "Capacity, COD and FGD ODe dates, power allocation, land, consents and new projects."],
     comm: ["Commercial & grid", "Power system terms, CERC tariff norms, billing, DSM and ancillary services, with Simhadri\u2019s own figures."],
     notes: ["Notes", "Station facts and technical notes."],
     diagrams: ["Diagrams", "Schematics and station drawings."],
@@ -69,7 +71,7 @@
     let on = false, any = false;
     for (const k in sel) {
       const box = $(sel[k].id), s = sel[k].s; if (!box) continue;
-      const off = box.hidden || box.style.display === "none" || v === "outages" || v === "ntpc" || v === "comm"; sel[k].l.hidden = off; if (off) continue; any = true;
+      const off = box.hidden || box.style.display === "none" || v === "outages" || v === "ntpc" || v === "comm" || v === "ash" || v === "plant"; sel[k].l.hidden = off; if (off) continue; any = true;
       const items = $$("[data-" + k + "]", box), sig = items.map(b => b.dataset[k]).join();
       if (s.dataset.sig !== sig) { s.dataset.sig = sig; s.replaceChildren(...items.map(b => { const o = el("option", "", b.dataset[k] === "ALL" ? (k === "scope" ? "All units" : "All systems") : txt(b)); o.value = b.dataset[k]; return o; })); }
       const cur = items.find(b => b.getAttribute("aria-pressed") === "true"); if (cur && s.value !== cur.dataset[k]) s.value = cur.dataset[k];
@@ -360,3 +362,6 @@
 (function () { "use strict"; const me = document.currentScript, s = document.createElement("script"); s.src = new URL("ntpc-results.js", me ? me.src : new URL("../", location.href)).href; s.onerror = () => console.warn("ntpc-results.js is missing"); document.head.append(s); })();
 /* Commercial & grid terminology add-on (commercial-terms.js, in the same folder as this file) */
 (function () { "use strict"; const me = document.currentScript, s = document.createElement("script"); s.src = new URL("commercial-terms.js", me ? me.src : new URL("../", location.href)).href; s.onerror = () => console.warn("commercial-terms.js is missing"); document.head.append(s); })();
+
+/* Ash & gypsum, Plant data and tabular search add-on (plant-data.js, in the same folder as this file) */
+(function () { "use strict"; const me = document.currentScript, s = document.createElement("script"); s.src = new URL("plant-data.js", me ? me.src : new URL("../", location.href)).href; s.onerror = () => console.warn("plant-data.js is missing"); document.head.append(s); })();

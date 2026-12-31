@@ -2,7 +2,7 @@
    Serves the app page, add-ons and attachments by decrypting them on the device.
    Nothing is ever written back to GitHub from here. */
 "use strict";
-const CACHE = "ssc-v1", SCOPE = new URL(self.registration.scope);
+const CACHE = "ssc-v2", SCOPE = new URL(self.registration.scope);
 const PLAIN = /^(vendor\/|github-runtime\.js$|ai-report\.js$|manifest\.webmanifest$|icon)/;
 
 const idb = () => new Promise((ok, no) => {
@@ -15,7 +15,12 @@ async function read(store, key) {
   try { return await new Promise((ok, no) => { const q = d.transaction(store).objectStore(store).get(key); q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error); }); }
   finally { d.close(); }
 }
-async function session() { const s = await read("kv", "session"); return s && (!s.exp || s.exp > Date.now()) ? s : null; }
+/* Safari can fail to return a stored key object inside a service worker, so the raw key bytes are used when present. */
+async function session() {
+  const s = await read("kv", "session"); if (!s || (s.exp && s.exp <= Date.now())) return null;
+  const key = s.raw ? await crypto.subtle.importKey("raw", s.raw, "AES-GCM", false, ["encrypt", "decrypt"]) : s.key;
+  return key ? { ...s, key } : null;
+}
 
 async function net(req, cacheIt) {
   const c = await caches.open(CACHE);
@@ -32,7 +37,7 @@ async function open(buf, key) {
 const page = (status, msg) => new Response(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><body style="font:16px system-ui;padding:2rem"><p>${msg}</p><p><a href="${SCOPE.pathname}">Open the compendium</a></p>`, { status, headers: { "Content-Type": "text/html; charset=utf-8" } });
 
 async function serve(req, rest) {
-  const s = await session();
+  const s = await session().catch(() => null);
   if (!s) return req.mode === "navigate" ? Response.redirect(SCOPE.href + "?locked=1", 302) : new Response("Locked", { status: 401 });
   let buf, isFile = rest.startsWith("_blob/");
   if (isFile) {
@@ -56,12 +61,16 @@ self.addEventListener("activate", e => e.waitUntil((async () => {
   for (const k of await caches.keys()) if (k.startsWith("ssc-") && k !== CACHE) await caches.delete(k);
   await self.clients.claim();
 })()));
+/* the sign-in page asks this before it opens the app, so a device that can't open it shows a message, not a loop */
+self.addEventListener("message", e => { if (e.data !== "ssc-check" || !e.ports[0]) return; e.waitUntil(session().then(s => e.ports[0].postMessage(s ? "ok" : "no-key"), () => e.ports[0].postMessage("no-key"))); });
+/* Add to Home Screen from inside the app must still start at the sign-in page */
+async function manifest() { const r = await net(SCOPE.href + "manifest.webmanifest", true), m = await r.json(); m.start_url = m.scope = SCOPE.pathname; m.icons = m.icons.map(i => ({ ...i, src: new URL(i.src, SCOPE).pathname })); return new Response(JSON.stringify(m), { headers: { "Content-Type": "application/manifest+json" } }); }
 self.addEventListener("fetch", e => {
   const u = new URL(e.request.url);
   if (e.request.method !== "GET" || u.origin !== SCOPE.origin || !u.pathname.startsWith(SCOPE.pathname)) return;
   let rest = u.pathname.slice(SCOPE.pathname.length);
   if (rest.startsWith("app/")) {
-    rest = rest.slice(4);
+    rest = rest.slice(4); if (rest === "manifest.webmanifest") { e.respondWith(manifest()); return; }
     e.respondWith(PLAIN.test(rest) ? net(SCOPE.href + rest, true) : serve(e.request, rest));
   } else if (!rest.startsWith("data/files/")) e.respondWith(net(e.request, true));
 });
