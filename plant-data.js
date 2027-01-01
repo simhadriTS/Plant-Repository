@@ -5,15 +5,17 @@
    4. Search results are laid out as tables.
    5. "New initiatives" tab: BESS, floating solar, iron-air, CCUS, green hydrogen, boiler technology, biomass.
       It also shows the project, CO2 and safety-initiative tables kept under Plant data and Safety, so each is edited once.
+   6. "Coal supply" tab: FSA linkage, receipt by source, additional coal, demurrage. Stock, receipt and consumption
+      on its cards are the Key data rows, which come from the EEMG report.
    No station figure is held in this file. The tables are ordinary records of the compendium (groups
-   "Ash & gypsum", "Plant data", "Safety" and "New initiatives"), loaded by an admin from a data file and kept in the encrypted store. */
+   "Ash & gypsum", "Plant data", "Safety", "New initiatives" and "Coal supply"), loaded by an admin from a data file and kept in the encrypted store. */
 (function () {
   "use strict";
-  if (window.SSC_PLANT) return; window.SSC_PLANT = "1.2";
+  if (window.SSC_PLANT) return; window.SSC_PLANT = "1.3";
   const $ = (s, r) => (r || document).querySelector(s), $$ = (s, r) => [...(r || document).querySelectorAll(s)];
   const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
   const S = () => { try { return state; } catch (e) { return null; } };
-  const GROUP = { ash: "Ash & gypsum", plant: "Plant data", saf: "Safety", ini: "New initiatives" }, viewOf = d => d && Object.keys(GROUP).find(k => GROUP[k] === d.group);
+  const GROUP = { ash: "Ash & gypsum", plant: "Plant data", saf: "Safety", ini: "New initiatives", coal: "Coal supply" }, viewOf = d => d && Object.keys(GROUP).find(k => GROUP[k] === d.group);
   /* tables of other tabs that New initiatives also shows, and their place in its order */
   const ALSO = { ini: { pd_proj: 0, pd_ccus: 92.065, sf_init: 99 } }, pos = (v, d) => ALSO[v] && ALSO[v][d.id] !== undefined ? ALSO[v][d.id] : d.ord || 0;
   const sets = v => ((S() || {}).datasets || []).filter(d => d.group === GROUP[v] || ALSO[v] && ALSO[v][d.id] !== undefined).sort((a, b) => pos(v, a) - pos(v, b));
@@ -52,6 +54,17 @@
   function iniCards(box) {
     const d = ds("pd_proj"); if (!d) return; const c = n => d.cols.indexOf(n), g = el("div", "pd-cards");
     d.rows.forEach(r => { const cap = String(r[c("Capacity")] || ""), m = cap.match(/^([^,;]+)[,;]?\s*(.*)$/), a = el("div", "pd-card"); a.append(el("b", "k", r[0]), el("strong", "", m ? m[1] : "\u2013")); if (m && m[2]) a.append(el("span", "", m[2])); const t = r[c("Target")]; a.append(el("span", "v", t ? (t === "Done" ? t : "Target: " + t) : String(r[c("Status")] || ""))); g.append(a); }); box.append(g);
+  }
+  /* linkage and demurrage cards from this tab's tables; stock, receipt and consumption from Key data (EEMG report) */
+  function coalCards(box) {
+    const g = el("div", "pd-cards"), k = ds("keyparams"), lakh = v => (v / 1e5).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const add = (n, v, u, a, b) => { const c = el("div", "pd-card"), s = el("strong", "", v); if (u) s.append(el("small", "", " " + u)); c.append(el("b", "k", n), s); if (a) c.append(el("span", "", a)); if (b) c.append(el("span", "v", b)); g.append(c); };
+    const row = (id, re) => { const d = ds(id); return d && d.rows.find(r => re.test(r[0])); };
+    const kp = (n, re, per) => { if (!k) return; const P = k.cols.indexOf("Period"), T = k.cols.indexOf("Station"), U = k.cols.indexOf("Unit"), r = k.rows.find(r => re.test(r[0]) && isNum(r[T]) && (!per || per.test(r[P]))); if (r) { const mt = /^MT$/i.test(r[U]); add(n, mt ? lakh(r[T]) : show(r[T]), mt ? "LMT" : r[U], String(r[P]).replace(/^Day /, "As on "), "EEMG report"); } };
+    const f = row("cs_fsa", /^annual fsa/i), q = row("cs_fsa", /^requirement at 95/i), m = row("cs_dem", /^demurrage up to/i), cut = s => String(s).match(/^(\S+\s\S+?)[,;]?(?:\s+(.*))?$/) || [0, s, ""];
+    if (f) { const x = cut(f[1]), z = row("cs_fsa", /^fsa realis/i); add("Annual FSA", x[1], "", x[2], z ? "Realised: " + z[1] : ""); }
+    kp("Coal stock", /^coal stock$/i); kp("Coal receipt", /^coal rec(eipt|eived)s?$/i, /YTD/i); kp("Coal consumption", /^coal consumption$/i, /YTD/i);
+    if (q) add("Requirement at 95% PLF", q[1]); if (m) add(m[0], m[1]); if (g.children.length) box.append(g);
   }
   /* the latest daily figures already in the register (EMG Exception Report) */
   function live(box) {
@@ -106,8 +119,8 @@
     if (s.got && !s.got.datasets) box.append(el("p", "lay-sub", "Loading\u2026"));
     else if (!L.length) { if (v === "ash") live(box); loader(box, true); }
     else {
-      if (msg || pack) loader(box, false); if (v === "ash") cards(box); if (v === "saf") safCards(box); if (v === "ini") iniCards(box);
-      const i = el("input", "pd-find"), host = el("div", "pd"); i.type = "search"; i.placeholder = v === "ash" ? "Filter these tables, such as gypsum or limestone" : v === "saf" ? "Filter these tables, such as near-miss" : v === "ini" ? "Filter these tables, such as transformer or biomass" : "Filter these tables, such as Unit-3 or land"; i.setAttribute("aria-label", "Filter these tables"); i.value = find;
+      if (msg || pack) loader(box, false); if (v === "ash") cards(box); if (v === "saf") safCards(box); if (v === "ini") iniCards(box); if (v === "coal") coalCards(box);
+      const i = el("input", "pd-find"), host = el("div", "pd"); i.type = "search"; i.placeholder = v === "ash" ? "Filter these tables, such as gypsum or limestone" : v === "saf" ? "Filter these tables, such as near-miss" : v === "ini" ? "Filter these tables, such as transformer or biomass" : v === "coal" ? "Filter these tables, such as MCL or demurrage" : "Filter these tables, such as Unit-3 or land"; i.setAttribute("aria-label", "Filter these tables"); i.value = find;
       const list = () => { host.replaceChildren(); let n = 0; L.forEach((d, k) => { const b = block(d); if (b) { host.append(b); n++; } if (v === "ash" && k === 1 && !find) live(host); }); if (!n) host.append(el("p", "lay-sub", "No row matches. Clear the filter to see all tables.")); };
       i.oninput = () => { find = i.value.trim(); list(); }; const j = el("select", "pd-find pd-jump"); j.setAttribute("aria-label", "Go to table"); [["", "Go to table"], ...L.map(d => [d.id, d.title])].forEach(([k, t]) => { const o = el("option", "", t); o.value = k; j.append(o); });
       j.onchange = () => { const k = j.value; j.value = ""; if (find) { find = i.value = ""; list(); } const t = $$(".pd-s", host).find(x => x.dataset.id === k); if (t) { const d = $(".deck"), h = d && getComputedStyle(d).position === "sticky" ? d.getBoundingClientRect().bottom : 0; scrollTo({ top: t.getBoundingClientRect().top + scrollY - h - 12 }); } };
@@ -146,12 +159,12 @@
 .pd-cards.sf{grid-template-columns:repeat(auto-fit,minmax(140px,1fr))}.pd-cards.sf strong{white-space:nowrap;font-size:25px}.pd-card strong.ok,.sf-i b.ok{color:var(--ok)}.pd-card strong.bad,.sf-i b.bad{color:var(--bad)}.saf-key{grid-column:1/-1}.sf-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:10px 16px;margin-top:4px}.sf-i{display:grid;gap:2px}.sf-i b{font:700 24px/1.15 var(--f-display);color:var(--ink)}
 @media(max-width:640px){.pd-cards.sf{grid-template-columns:repeat(2,minmax(0,1fr))!important}.pd-cards{grid-template-columns:minmax(0,1fr)}.pd-t{font-size:13.5px}.pd-t th,.pd-t td{padding:8px 10px}.pd-t.wide:not(.sr) thead th{white-space:nowrap}.pd-t.wide:not(.sr) td{min-width:84px}.pd-t.wide:not(.sr) tr>:first-child{position:sticky;left:0;z-index:1;background:var(--surface);min-width:112px;max-width:150px;white-space:normal;border-right:1px solid var(--line)}.pd-t.wide:not(.sr) thead tr>:first-child{background:var(--chip)}.pd-t.sr thead{display:none}.pd-t.sr,.pd-t.sr tbody,.pd-t.sr tr.sr-it{display:block}.pd-t.sr tr.sr-it{padding:10px 12px;border-bottom:1px solid var(--line)}.pd-t.sr tr.sr-it:last-child{border-bottom:0}.pd-t.sr tr.sr-it>*{display:grid;grid-template-columns:72px minmax(0,1fr);gap:10px;border:0;padding:3px 0;min-width:0;text-align:left;overflow-wrap:anywhere}.pd-t.sr tr.sr-it>th{display:block;font-size:15px}.pd-t.sr td::before{content:attr(data-l);color:var(--muted);font-size:12.5px}.pd-t.sr td.de{display:block}.pd-t.sr td.de::before,.pd-t.sr td.op::before{content:none}.pd-t.sr td.op{display:block;padding-top:6px}.pd-t.sr td.nil{display:none}}
 @media print{.pd-load,.pd-row,.pd-find,.pd-h .btn,.pd-t.sr .op{display:none!important}.pd-tw{overflow:visible}}`;
-  const ICON = { ini: '<path d="M9 18h6M10 21h4M8 14.5a6 6 0 1 1 8 0c-.7.6-1 1.5-1 2.5H9c0-1-.3-1.9-1-2.5z"', saf: '<path d="M12 3 5 6v5c0 4.5 3 8.5 7 10 4-1.5 7-5.5 7-10V6zM9 12l2 2 4-4"', ash: '<path d="M3 20h18M5 20l4-9h6l4 9M9 11c-2-2 1-3 0-6M14 11c-2-2 1-3 0-6"', plant: '<path d="M4 20V9l5 3V9l5 3V4h5v16zM8 16h2M13 16h2"' };
+  const ICON = { coal: '<path d="M3 7h18v9H3zM9 7v9M15 7v9M7 19.5h.01M17 19.5h.01"', ini: '<path d="M9 18h6M10 21h4M8 14.5a6 6 0 1 1 8 0c-.7.6-1 1.5-1 2.5H9c0-1-.3-1.9-1-2.5z"', saf: '<path d="M12 3 5 6v5c0 4.5 3 8.5 7 10 4-1.5 7-5.5 7-10V6zM9 12l2 2 4-4"', ash: '<path d="M3 20h18M5 20l4-9h6l4 9M9 11c-2-2 1-3 0-6M14 11c-2-2 1-3 0-6"', plant: '<path d="M4 20V9l5 3V9l5 3V4h5v16zM8 16h2M13 16h2"' };
   function start() {
     const out = $("#out"), after = $('.seg [data-view="library"]'); if (!out || !after || typeof window.render !== "function") return;
     const st = el("style"); st.id = "ssc-plant"; st.textContent = CSS; document.head.append(st);
     const mk = (v, name) => { const b = el("button"); b.type = "button"; b.dataset.view = v; b.setAttribute("aria-pressed", "false"); b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true">' + ICON[v] + ' fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"></path></svg><span></span>'; b.lastChild.textContent = name; return b; };
-    const f = mk("saf", "Safety"), pk = $('.seg [data-view="params"]'); if (pk) pk.after(f); const a = mk("ash", "Ash & gypsum"), p = mk("plant", "Plant data"); ($('.seg [data-view="ntpc"]') || $('.seg [data-view="finance"]') || after).after(a); after.before(p); a.after(mk("ini", "New initiatives"));
+    const f = mk("saf", "Safety"), pk = $('.seg [data-view="params"]'); if (pk) pk.after(f); const a = mk("ash", "Ash & gypsum"), p = mk("plant", "Plant data"); ($('.seg [data-view="ntpc"]') || $('.seg [data-view="finance"]') || after).after(a); after.before(p); a.after(mk("ini", "New initiatives")); a.before(mk("coal", "Coal supply"));
     const prev = window.render; window.render = function () { if (isView()) { draw(); return; } return prev.apply(this, arguments); }; Object.keys(prev).forEach(k => { window.render[k] = prev[k]; });
     /* these groups have their own tabs, so Performance does not repeat them */
     const pf = window.perf; if (typeof pf === "function") window.perf = function () { const s = S(), all = s.datasets; s.datasets = all.filter(d => !viewOf(d)); try { return pf.apply(this, arguments); } finally { s.datasets = all; } };
